@@ -36,18 +36,73 @@ local function GetSteps( pnPlayer )
 	return steps
 end
 
-local function GradeDisplay(pn)
-	local t = Def.ActorFrame {}
+local function GetEtternaBestScore(song, steps)
+	if not song or not steps then return nil end
+	local topscore = nil
 	
-	-- Grade image
-	t[#t+1] = LoadActor(THEME:GetPathG("MusicWheelItem", "grades"))..{
-		InitCommand=function(self) 
-			self:pause():visible(false)
-			if pn == PLAYER_1 then
-				self:x(-60):y(0):zoom(0.5)
-			else
-				self:x(60):y(0):zoom(0.5)
+	-- 1. Try modern ScoreManager (handles all rates and is most efficient)
+	if SCOREMAN then
+		local scores = SCOREMAN:GetScoresByKey(steps:GetChartKey())
+		if scores then
+			local bestWife = -1
+			for rate, scorelist in pairs(scores) do
+				local list = scorelist:GetScores()
+				for _, score in ipairs(list) do
+					local wife = score:GetWifeScore()
+					-- Fallback to ConvertDpToWife for scores without explicit WifeScore field
+					if wife == 0 and score.ConvertDpToWife then
+						wife = score:ConvertDpToWife()
+					end
+					if wife > bestWife then
+						bestWife = wife
+						topscore = score
+					end
+				end
 			end
+		end
+	end
+	
+	-- 2. Fallback to traditional profile list if nothing found yet
+	if not topscore then
+		local profiles = {
+			PROFILEMAN:GetProfile(PLAYER_1),
+			PROFILEMAN:GetMachineProfile()
+		}
+		
+		for _, profile in ipairs(profiles) do
+			if profile then
+				local success, scorelist = pcall(function()
+					return profile:GetHighScoreList(song, steps)
+				end)
+				if success and scorelist then
+					local scores = scorelist:GetHighScores()
+					if scores and scores[1] then
+						topscore = scores[1]
+						break
+					end
+				end
+			end
+		end
+	end
+	
+	if topscore then
+		local wife = topscore:GetWifeScore()
+		-- Fallback to ConvertDpToWife for scores without explicit WifeScore field
+		if wife == 0 and topscore.ConvertDpToWife then
+			wife = topscore:ConvertDpToWife()
+		end
+		return topscore, wife * 100
+	end
+	
+	return nil, 0
+end
+
+local function GradeDisplay(pn)
+	return LoadFont("Common Normal") .. {
+		Name="GradeText";
+		InitCommand=function(self) 
+			self:visible(false):zoom(3):shadowlength(1):horizalign(center)
+			self:x(0):y(0)
 		end;
 		BeginCommand=function(self) self:playcommand("Set") end;
 		SetCommand=function(self)
@@ -55,31 +110,13 @@ local function GradeDisplay(pn)
 			local steps = GetSteps(pn)
 			
 			if song and steps then
-				local profile = PROFILEMAN:GetProfile(pn) or PROFILEMAN:GetMachineProfile()
-				local success, scorelist = pcall(function() 
-					return profile:GetHighScoreList(song, steps) 
-				end)
-				
-				local topscore = nil
-				if success and scorelist then
-					local scores = scorelist:GetHighScores()
-					topscore = scores[1]
-				end
+				local topscore, _ = GetEtternaBestScore(song, steps)
 				
 				if topscore then
 					local grade = topscore:GetGrade()
-					local grades = {
-						Grade_Tier01 = 0, Grade_Tier02 = 1, Grade_Tier03 = 2, Grade_Tier04 = 3,
-						Grade_Tier05 = 4, Grade_Tier06 = 5, Grade_Tier07 = 6, Grade_Tier08 = 7,
-						Grade_Tier09 = 8, Grade_Tier10 = 9, Grade_Tier11 = 10, Grade_Tier12 = 11,
-						Grade_Tier13 = 12, Grade_Tier14 = 13, Grade_Tier15 = 14, Grade_Tier16 = 15,
-						Grade_Tier17 = 16, Grade_Failed = 17
-					}
-					local state = grades[grade]
-					if state then
-						state = state * 2
-						if pn == PLAYER_2 then state = state + 1 end
-						self:setstate(state)
+					if grade and grade ~= "Grade_None" then
+						self:settext(GetGradeString(grade))
+						self:diffuse(GetGradeColor(grade))
 						self:visible(true)
 					else
 						self:visible(false)
@@ -94,31 +131,17 @@ local function GradeDisplay(pn)
 		CurrentSongChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
 		CurrentStepsP1ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
 		CurrentStepsP2ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-	};
-	
-	return t
+	}
 end
 local function PercentScore(pn)
 	local lastValue = -1
 	local function GetScoreDisplayValue()
-		local SongOrCourse = GAMESTATE:GetCurrentSong();
-		local StepsOrTrail = GetSteps(pn);
+		local song = GAMESTATE:GetCurrentSong();
+		local steps = GetSteps(pn);
 		
-		if SongOrCourse and StepsOrTrail then
-			local profile = PROFILEMAN:GetProfile(pn) or PROFILEMAN:GetMachineProfile();
-			local success, scorelist = pcall(function() 
-				return profile:GetHighScoreList(SongOrCourse, StepsOrTrail) 
-			end)
-			
-			local topscore = nil
-			if success and scorelist then
-				local scores = scorelist:GetHighScores()
-				topscore = scores[1]
-			end
-			
-			if topscore then
-				return topscore:GetPercentDP() * 100.0
-			end
+		if song and steps then
+			local _, percent = GetEtternaBestScore(song, steps)
+			return percent
 		end
 		return 0
 	end
@@ -709,61 +732,78 @@ local function BestScore(pn)
 	if pn ~= PLAYER_1 then return Def.Actor {} end
 
 	local lastValue = -1
-	return Def.ActorFrame {
+	local lastSong = nil
+	local lastSteps = nil
+	
+	local t = Def.ActorFrame {
 		InitCommand=function(self)
-			self:x(THEME:GetMetric("ScreenSelectMusic", "BestScoreP1X"))
+			self:x(THEME:GetMetric("ScreenSelectMusic", "BestScoreP1X")-45)
 			self:y(THEME:GetMetric("ScreenSelectMusic", "BestScoreP1Y"))
 			self:SetUpdateFunction(function(frame)
 				local song = GAMESTATE:GetCurrentSong()
 				local steps = GetSteps(PLAYER_1)
-				local value = 0
 				
-				if song and steps then
-					local profile = PROFILEMAN:GetProfile(PLAYER_1)
-					if profile == nil then
-						profile = PROFILEMAN:GetMachineProfile()
+				-- Only update when the song or chart actually changes
+				if song ~= lastSong or steps ~= lastSteps then
+					lastSong = song
+					lastSteps = steps
+					
+					local value = 0
+					if song and steps then
+						local topscore, percent = GetEtternaBestScore(song, steps)
+						if topscore then
+							value = percent
+						end
+						
+						-- Force update the grade display child
+						local gradeChild = frame:GetChild("GradeDisplayChild")
+						if gradeChild then
+							gradeChild:playcommand("Set")
+						end
 					end
-					if profile ~= nil then
-						local success, scorelist = pcall(function()
-							return profile:GetHighScoreList(song, steps)
-						end)
-						if success and scorelist then
-							local scores = scorelist:GetHighScores()
-							if scores and scores[1] then
-								value = scores[1]:GetPercentDP() * 100
+					
+					if math.abs(value - lastValue) > 0.0001 then
+						lastValue = value
+						local textChild = frame:GetChild("ScoreText")
+						if textChild then
+							local formatStr = "%.2f%%"
+							if value > 99.7 then
+								formatStr = "%.4f%%"
 							end
+							local text = string.format(formatStr, value)
+							if text == "100.0000%" then text = "100%" end
+							textChild:settext(text)
 						end
-					end
-				end
-				
-				if math.abs(value - lastValue) > 0.0001 then
-					lastValue = value
-					local textChild = frame:GetChild("ScoreText")
-					if textChild then
-						local formatStr = "%.2f%%"
-						if value > 99.7 then
-							formatStr = "%.4f%%"
-						end
-						local text = string.format(formatStr, value)
-						if text == "100.0000%" then text = "100%" end
-						textChild:settext(text)
 					end
 				end
 			end)
 		end;
+		
+		-- Percentage Score
 		LoadFont("_overpass Score")..{
 			Name="ScoreText";
 			InitCommand=function(self) 
-				self:horizalign(right):zoom(0.35):diffuse(Color("Black")):diffusealpha(0.75)
+				self:horizalign(left):zoom(0.35):diffuse(Color("Black")):diffusealpha(0.75)
 				self:settext("0.00%")
 			end;
 		};
 	}
+
+	-- Add Grade Sprite above the score
+	t[#t+1] = GradeDisplay(pn) .. {
+		Name="GradeDisplayChild";
+		InitCommand=function(self) 
+			-- Center it better within the P1 pane and make it larger
+			self:x(40):y(-55):zoom(2.25) 
+		end;
+	}
+
+	return t
 end
 
 t[#t+1] = BestScore(PLAYER_1)
 t[#t+1] = StandardDecorationFromTable("MSDDecimal"..ToEnumShortString(PLAYER_2), MSDDecimalP2(PLAYER_2));
-t[#t+1] = StandardDecorationFromTable("GradeDisplay"..ToEnumShortString(PLAYER_1), GradeDisplay(PLAYER_1));
+-- Standalone GradeDisplay for P1 removed as it is now integrated into BestScore
 t[#t+1] = StandardDecorationFromTable("OverallMSDGrade"..ToEnumShortString(PLAYER_2), OverallMSDGrade(PLAYER_2));
 
 end;

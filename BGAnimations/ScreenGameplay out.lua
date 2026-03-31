@@ -17,12 +17,12 @@ local bg = Def.ActorFrame{
 			raveChildren.Draw:visible(false)
 		end;
 		OffCommand=function(self)
-			local p1Win = GAMESTATE:IsWinner(PLAYER_1)
-			local p2Win = GAMESTATE:IsWinner(PLAYER_2)
+			local p1Win = GAMESTATE.IsWinner and GAMESTATE:IsWinner(PLAYER_1) or false
+			local p2Win = GAMESTATE.IsWinner and GAMESTATE:IsWinner(PLAYER_2) or false
 
-			if GAMESTATE:IsWinner(PLAYER_1) then
+			if p1Win then
 				raveChildren.P1Win:visible(true)
-			elseif GAMESTATE:IsWinner(PLAYER_2) then
+			elseif p2Win then
 				raveChildren.P2Win:visible(true)
 			else
 				raveChildren.Draw:visible(true)

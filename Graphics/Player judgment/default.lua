@@ -1,7 +1,7 @@
 local c;
 local player = Var "Player";
 local function ShowProtiming()
-  if GAMESTATE:IsDemonstration() then
+  if GAMESTATE.IsDemonstration and GAMESTATE:IsDemonstration() then
     return false
   else
     return GetUserPrefB("UserPrefProtiming" .. ToEnumShortString(player));

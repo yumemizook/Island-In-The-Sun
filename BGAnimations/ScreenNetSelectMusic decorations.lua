@@ -26,7 +26,8 @@ local function PercentScore(pn)
 				end
 				
 				if topscore then
-					text = string.format("%.2f%%", topscore:GetPercentDP()*100.0);
+					local wife = topscore:GetWifeScore()
+					text = string.format("%.2f%%", wife * 100);
 					if text == "100.00%" then text = "100%" end
 				else
 					text = "0.00%"

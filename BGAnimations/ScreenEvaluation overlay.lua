@@ -6,7 +6,7 @@ t[#t+1] = Def.ActorFrame {
 	}
 }
 
-if GAMESTATE:HasEarnedExtraStage() then
+if GAMESTATE.HasEarnedExtraStage and GAMESTATE:HasEarnedExtraStage() then
 	t[#t+1] =  Def.ActorFrame {
 		InitCommand=function(self) self:x(SCREEN_RIGHT-290):y(SCREEN_TOP+49) end;
 		OffCommand=function(self) self:sleep(0.175):decelerate(0.4):addy(-105) end,

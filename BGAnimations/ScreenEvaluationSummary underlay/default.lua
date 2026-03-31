@@ -31,18 +31,16 @@ end
 
 -- You know what, we'll deal with getting the overall scores with a function too.
 local function GetPlScore(pl, scoretype)
-	local primary_score = STATSMAN:GetAccumPlayedStageStats():GetPlayerStageStats(pl):GetScore()
-	local secondary_score = FormatPercentScore(STATSMAN:GetAccumPlayedStageStats():GetPlayerStageStats(pl):GetPercentDancePoints())
-	
-	if PREFSMAN:GetPreference("PercentageScoring") then
-		primary_score, secondary_score = secondary_score, primary_score
+	local pss = STATSMAN:GetAccumPlayedStageStats():GetPlayerStageStats(pl)
+	if not pss then return "0.00%" end
+	local wife = pss:GetWifeScore()
+	local primary_score = string.format("%.2f%%", wife * 100)
+	if wife > 0.997 then
+		primary_score = string.format("%.4f%%", wife * 100)
 	end
+	if primary_score == "100.0000%" then primary_score = "100%" end
 	
-	if scoretype == "primary" then
-		return primary_score
-	else
-		return secondary_score
-	end
+	return primary_score
 end
 
 
@@ -54,7 +52,7 @@ for i, v in ipairs(eval_lines) do
 	t[#t+1] = Def.ActorFrame{
 		InitCommand=function(self) self:x(_screen.cx):y((_screen.cy/1.6)+(spacing)) end,
 		Def.Quad {
-			InitCommand=function(self) self:zoomto(400,36):diffuse(JudgmentLineToColor(cur_line)):fadeleft(0.5):faderight(0.5) end;
+			InitCommand=function(self) self:zoomto(400,36):diffuse(cur_line == "JudgmentLine_MaxCombo" and color("#FFFFFF") or GameColor.Judgment[cur_line] or color("#FFFFFF")):fadeleft(0.5):faderight(0.5) end;
 			OnCommand=function(self)			
 				self:diffusealpha(0):sleep(0.1 * i):decelerate(0.6):diffusealpha(0.8)
 			end;
@@ -65,7 +63,7 @@ for i, v in ipairs(eval_lines) do
 	
 		Def.BitmapText {
 			Font = "_roboto condensed Bold 48px",
-			InitCommand=function(self) self:zoom(0.6):diffuse(color("#000000")):settext(string.upper(JudgmentLineToLocalizedString(cur_line))) end;
+			InitCommand=function(self) self:zoom(0.6):diffuse(color("#000000")):settext(string.upper(THEME:GetString("JudgmentLine", v))) end;
 			OnCommand=function(self)			
 				self:diffusealpha(0):sleep(0.1 * i):decelerate(0.6):diffusealpha(0.8)
 			end;
@@ -85,7 +83,8 @@ for ip, p in ipairs(GAMESTATE:GetHumanPlayers()) do
 	-- Some things to help positioning
 	local step_count_offs = string.find(p, "P1") and -140 or 140
 	local grade_parts_offs = string.find(p, "P1") and -320 or 320
-	local p_grade = STATSMAN:GetAccumPlayedStageStats():GetPlayerStageStats(p):GetGrade()
+	local pss = STATSMAN:GetAccumPlayedStageStats():GetPlayerStageStats(p)
+	local p_grade = pss and pss:GetGrade() or "Grade_None"
 	
 	-- Step counts.
 	for i, v in ipairs(eval_lines) do
@@ -129,10 +128,13 @@ for ip, p in ipairs(GAMESTATE:GetHumanPlayers()) do
 			OffCommand=function(self) self:decelerate(0.3):diffusealpha(0) end
 		},
 		
-		LoadActor(THEME:GetPathG("GradeDisplay", "Grade " .. p_grade)) .. {
-			InitCommand=function(self) self:zoom(0.75) end;
+		Def.BitmapText {
+			Font = "_roboto condensed Bold 48px",
+			InitCommand=function(self) self:zoom(1):shadowlength(1) end;
 			OnCommand=function(self)
-			    self:diffusealpha(0):zoom(1):sleep(0.63):decelerate(0.4):zoom(0.75):diffusealpha(1)
+			    self:diffusealpha(0):zoom(1.5):sleep(0.63):decelerate(0.4):zoom(1):diffusealpha(1)
+				self:settext(GetGradeString(p_grade))
+				self:diffuse(GetGradeColor(p_grade))
 			end;
 			OffCommand=function(self) self:decelerate(0.3):diffusealpha(0) end;			
 		},
@@ -147,17 +149,6 @@ for ip, p in ipairs(GAMESTATE:GetHumanPlayers()) do
 		end;
 		OffCommand=function(self)
 			self:decelerate(0.3):diffusealpha(0)
-		end;
-	}
-	-- Secondary score.
-	eval_parts[#eval_parts+1] = Def.BitmapText {
-		Font = "_overpass 36px",
-		InitCommand=function(self) self:horizalign(center):x(_screen.cx + (grade_parts_offs)):y((_screen.cy-65)+30+grade_area_offset):diffuse(ColorDarkTone(PlayerColor(p))):zoom(0.75):shadowlength(1) end,
-		OnCommand=function(self)
-			self:settext(GetPlScore(p, "secondary")):diffusealpha(0):sleep(0.6):decelerate(0.3):diffusealpha(1)
-		end;
-		OffCommand=function(self)
-			self:sleep(0.1):decelerate(0.3):diffusealpha(0)
 		end;
 	}
 end

@@ -21,17 +21,16 @@ local grades = {
 	Grade_None = nil
 };
 
-return LoadActor("grades")..{
-	InitCommand=function(self) self:pause() end;
+return LoadFont("Common Normal")..{
+	InitCommand=function(self) self:zoom(0.75):shadowlength(1) end;
 	SetGradeCommand=function(self, params)
-		local state = grades[params.Grade] or grades.Grade_None;
-		if state == nil then
+		local grade = params.Grade;
+		if grade == "Grade_None" or not grade then
 			self:visible(false)
 		else
 			self:visible(true)
-			state = state*2
-			if params.PlayerNumber == PLAYER_2 then state = state+1 end
-			self:setstate(state)
+			self:settext(GetGradeString(grade))
+			self:diffuse(GetGradeColor(grade))
 		end
 	end;
 };

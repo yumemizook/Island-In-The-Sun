@@ -27,6 +27,8 @@ t.InitCommand=function(self) self:SetUpdateFunction(UpdateTime) end;
 					end
 				}
 			end
+			-- Always show Wife3 for enabled players
+			t[#t+1] = LoadActor("Wife3.lua", pn)
 		end;
 		
 		for ip, pn in ipairs(GAMESTATE:GetEnabledPlayers()) do

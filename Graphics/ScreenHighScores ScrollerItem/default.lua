@@ -79,10 +79,13 @@ Scores.SetCommand=function(self, params)
 				
 				if hs and #hs > 0 then
 					name:settext( hs[1]:GetName() );
-					score:settext( FormatPercentScore( hs[1]:GetPercentDP() ) );
+					local wife = hs[1]:GetWifeScore()
+					local text = string.format("%.2f%%", wife * 100)
+					if wife > 0.997 then text = string.format("%.4f%%", wife * 100) end
+					score:settext( text );
 				else
 					name:settext( sNoScoreName );
-					score:settext( FormatPercentScore( 0 ) );
+					score:settext( "0.00%" );
 				end
 			end
 		end;

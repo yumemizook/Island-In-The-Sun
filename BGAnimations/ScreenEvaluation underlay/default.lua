@@ -33,18 +33,16 @@ end
 
 -- You know what, we'll deal with getting the overall scores with a function too.
 local function GetPlScore(pl, scoretype)
-	local primary_score = STATSMAN:GetCurStageStats():GetPlayerStageStats(pl):GetScore()
-	local secondary_score = FormatPercentScore(STATSMAN:GetCurStageStats():GetPlayerStageStats(pl):GetPercentDancePoints())
-	
-	if PREFSMAN:GetPreference("PercentageScoring") then
-		primary_score, secondary_score = secondary_score, primary_score
+	local pss = STATSMAN:GetCurStageStats():GetPlayerStageStats(pl)
+	if not pss then return "0.00%" end
+	local wife = pss:GetWifeScore()
+	local primary_score = string.format("%.2f%%", wife * 100)
+	if wife > 0.997 then
+		primary_score = string.format("%.4f%%", wife * 100)
 	end
+	if primary_score == "100.0000%" then primary_score = "100%" end
 	
-	if scoretype == "primary" then
-		return primary_score
-	else
-		return secondary_score
-	end
+	return primary_score
 end
 
 -- #################################################
@@ -129,7 +127,7 @@ for i, v in ipairs(eval_lines) do
 	mid_pane[#mid_pane+1] = Def.ActorFrame{
 		InitCommand=function(self) self:x(_screen.cx):y((_screen.cy/1.48)+(spacing)) end,
 		Def.Quad {
-			InitCommand=function(self) self:zoomto(400,36):diffuse(JudgmentLineToColor(cur_line)):fadeleft(0.5):faderight(0.5) end;
+			InitCommand=function(self) self:zoomto(400,36):diffuse(cur_line == "JudgmentLine_MaxCombo" and color("#FFFFFF") or GameColor.Judgment[cur_line] or color("#FFFFFF")):fadeleft(0.5):faderight(0.5) end;
 			OnCommand=function(self)			
 				self:diffusealpha(0):sleep(0.1 * i):decelerate(0.6):diffusealpha(1)
 			end;
@@ -140,7 +138,7 @@ for i, v in ipairs(eval_lines) do
 	
 		Def.BitmapText {
 			Font = "_roboto condensed Bold 48px",
-			InitCommand=function(self) self:zoom(0.6):diffuse(color("#000000")):settext(string.upper(JudgmentLineToLocalizedString(cur_line))) end;
+			InitCommand=function(self) self:zoom(0.6):diffuse(color("#000000")):settext(string.upper(THEME:GetString("JudgmentLine", v))) end;
 			OnCommand=function(self)			
 				self:diffusealpha(0):sleep(0.1 * i):decelerate(0.6):diffusealpha(0.8)
 			end;
@@ -162,7 +160,15 @@ for ip, p in ipairs(GAMESTATE:GetHumanPlayers()) do
 	-- Some things to help positioning
 	local step_count_offs = string.find(p, "P1") and -140 or 140
 	local grade_parts_offs = string.find(p, "P1") and -320 or 320
-	local p_grade = STATSMAN:GetCurStageStats():GetPlayerStageStats(p):GetGrade()
+	local pss = STATSMAN:GetCurStageStats():GetPlayerStageStats(p)
+	local p_grade = "Grade_None"
+	if pss then
+		if GetGradeFromPercent then
+			p_grade = GetGradeFromPercent(pss:GetWifeScore())
+		else
+			p_grade = pss:GetGrade()
+		end
+	end
 	
 	-- Step counts.
 	for i, v in ipairs(eval_lines) do
@@ -206,11 +212,16 @@ for ip, p in ipairs(GAMESTATE:GetHumanPlayers()) do
 			OffCommand=function(self) self:decelerate(0.3):diffusealpha(0) end
 		},
 		
-		LoadActor(THEME:GetPathG("GradeDisplay", "Grade " .. p_grade)) .. {
-			InitCommand=function(self) self:zoom(0.75) end;
+		Def.BitmapText {
+			Font = "_roboto condensed Bold 48px",
+			InitCommand=function(self) self:zoom(1):shadowlength(1) end;
 			OnCommand=function(self)
-			        self:diffusealpha(0):zoom(1):sleep(0.63):decelerate(0.4):zoom(0.75):diffusealpha(1)
-					if STATSMAN:GetCurStageStats():GetPlayerStageStats(p):GetStageAward() then
+			        self:diffusealpha(0):zoom(1.5):sleep(0.63):decelerate(0.4):zoom(1):diffusealpha(1)
+					self:settext(GetGradeString(p_grade))
+					self:diffuse(GetGradeColor(p_grade))
+					
+					local pss = STATSMAN:GetCurStageStats():GetPlayerStageStats(p)
+					if pss.GetStageAward and pss:GetStageAward() then
 					  self:sleep(0.1):decelerate(0.4):addy(-12);
 					else
 					  self:addy(0);
@@ -223,8 +234,9 @@ for ip, p in ipairs(GAMESTATE:GetHumanPlayers()) do
 			Font = "_roboto condensed 24px",
 			InitCommand=function(self) self:diffuse(Color.White):zoom(1):addy(38):maxwidth(160):uppercase(true):diffuse(ColorDarkTone(PlayerDarkColor(p))):diffusetopedge(ColorMidTone(PlayerColor(p))):shadowlength(1) end,
 			OnCommand=function(self)
-				if STATSMAN:GetCurStageStats():GetPlayerStageStats(p):GetStageAward() then
-					self:settext(THEME:GetString( "StageAward", ToEnumShortString(STATSMAN:GetCurStageStats():GetPlayerStageStats(p):GetStageAward()) ))
+				local pss = STATSMAN:GetCurStageStats():GetPlayerStageStats(p)
+				if pss.GetStageAward and pss:GetStageAward() then
+					self:settext(THEME:GetString( "StageAward", ToEnumShortString(pss:GetStageAward()) ))
 					self:diffusealpha(0):zoomx(0.5):sleep(1):decelerate(0.4):zoomx(1):diffusealpha(1)
 				end
 			end;
@@ -244,15 +256,28 @@ for ip, p in ipairs(GAMESTATE:GetHumanPlayers()) do
 			self:decelerate(0.3):diffusealpha(0)
 		end;
 	}
-	-- Secondary score.
+
+	-- Clear Type text
 	eval_parts[#eval_parts+1] = Def.BitmapText {
-		Font = "_overpass 36px",
-		InitCommand=function(self) self:horizalign(center):x(_screen.cx + (grade_parts_offs)):y((_screen.cy-59)+35+grade_area_offset):diffuse(ColorDarkTone(PlayerColor(p))):zoom(0.75):shadowlength(1) end,
+		Font = "Common Condensed",
+		InitCommand=function(self) self:horizalign(center):x(_screen.cx + (grade_parts_offs)):y((_screen.cy-34)+grade_area_offset):zoom(0.8):shadowlength(1):maxwidth(180) end,
 		OnCommand=function(self)
-			self:settext(GetPlScore(p, "secondary")):diffusealpha(0):sleep(0.6):decelerate(0.3):diffusealpha(1)
+			local pss = STATSMAN:GetCurStageStats():GetPlayerStageStats(p)
+			local score = pss and pss:GetHighScore() or nil
+			if getClearTypeFromScore ~= nil then
+				local clearText = getClearTypeFromScore(p, score, 0)
+				local clearColor = getClearTypeFromScore(p, score, 2)
+				self:settext(clearText)
+				if clearColor ~= nil then
+					self:diffuse(clearColor)
+				end
+			else
+				self:settext("")
+			end
+			self:diffusealpha(0):sleep(0.5):decelerate(0.3):diffusealpha(1)
 		end;
 		OffCommand=function(self)
-			self:sleep(0.1):decelerate(0.3):diffusealpha(0)
+			self:decelerate(0.3):diffusealpha(0)
 		end;
 	}
 	
@@ -406,7 +431,7 @@ end;
 t[#t+1] = StandardDecorationFromFileOptional("LifeDifficulty","LifeDifficulty");
 t[#t+1] = StandardDecorationFromFileOptional("TimingDifficulty","TimingDifficulty");
 
-if gameplay_pause_count > 0 then
+if (gameplay_pause_count or 0) > 0 then
 	t[#t+1]= Def.BitmapText{
 		Font= "Common Italic Condensed",
 		Text= THEME:GetString("PauseMenu", "pause_count") .. ": " .. gameplay_pause_count,
