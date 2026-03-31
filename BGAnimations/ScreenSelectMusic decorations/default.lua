@@ -36,87 +36,193 @@ local function GetSteps( pnPlayer )
 	return steps
 end
 
-local function PercentScore(pn)
-	local t = LoadFont("_overpass Score")..{
-		InitCommand=function(self) self:zoom(1):diffuse(Color("Black")):diffusealpha(0.75) end;
+local function GradeDisplay(pn)
+	local t = Def.ActorFrame {}
+	
+	-- Grade image
+	t[#t+1] = LoadActor(THEME:GetPathG("MusicWheelItem", "grades"))..{
+		InitCommand=function(self) 
+			self:pause():visible(false)
+			if pn == PLAYER_1 then
+				self:x(-60):y(0):zoom(0.5)
+			else
+				self:x(60):y(0):zoom(0.5)
+			end
+		end;
 		BeginCommand=function(self) self:playcommand("Set") end;
 		SetCommand=function(self)
-			if pn == PLAYER_2 then
-				-- Overall MSD Decimal Part for P2
-				local song = GAMESTATE:GetCurrentSong()
-				local steps = GetSteps(PLAYER_1)
-				if song and steps then
-					local rate = GAMESTATE:GetSongOptionsObject("ModsLevel_Song"):MusicRate()
-					local msd = steps:GetMSD(rate, 1)
-					local _, decimal = math.modf(msd)
-					self:settextf(".%02d", math.floor(decimal * 100))
+			local song = GAMESTATE:GetCurrentSong()
+			local steps = GetSteps(pn)
+			
+			if song and steps then
+				local profile = PROFILEMAN:GetProfile(pn) or PROFILEMAN:GetMachineProfile()
+				local success, scorelist = pcall(function() 
+					return profile:GetHighScoreList(song, steps) 
+				end)
+				
+				local topscore = nil
+				if success and scorelist then
+					local scores = scorelist:GetHighScores()
+					topscore = scores[1]
+				end
+				
+				if topscore then
+					local grade = topscore:GetGrade()
+					local grades = {
+						Grade_Tier01 = 0, Grade_Tier02 = 1, Grade_Tier03 = 2, Grade_Tier04 = 3,
+						Grade_Tier05 = 4, Grade_Tier06 = 5, Grade_Tier07 = 6, Grade_Tier08 = 7,
+						Grade_Tier09 = 8, Grade_Tier10 = 9, Grade_Tier11 = 10, Grade_Tier12 = 11,
+						Grade_Tier13 = 12, Grade_Tier14 = 13, Grade_Tier15 = 14, Grade_Tier16 = 15,
+						Grade_Tier17 = 16, Grade_Failed = 17
+					}
+					local state = grades[grade]
+					if state then
+						state = state * 2
+						if pn == PLAYER_2 then state = state + 1 end
+						self:setstate(state)
+						self:visible(true)
+					else
+						self:visible(false)
+					end
 				else
-					self:settext(".00")
+					self:visible(false)
 				end
 			else
-				-- Standard High Score for P1
-				local SongOrCourse = GAMESTATE:GetCurrentSong();
-				local StepsOrTrail = GAMESTATE:GetCurrentSteps(pn);
-
-				local profile, scorelist;
-				local text = "";
-				if SongOrCourse and StepsOrTrail then
-					profile = PROFILEMAN:GetProfile(pn) or PROFILEMAN:GetMachineProfile();
-					local success, scorelist = pcall(function() 
-						return profile:GetHighScoreList(SongOrCourse, StepsOrTrail) 
-					end)
-					
-					local topscore = nil
-					if success and scorelist then
-						local scores = scorelist:GetHighScores()
-						topscore = scores[1]
-					end
-					
-					if topscore then
-						text = string.format("%.2f%%", topscore:GetPercentDP()*100.0);
-						if text == "100.00%" then text = "100%" end
-					else
-						text = "0.00%"
-					end
-				else
-					text = ""
-				end
-				self:settext(text);
+				self:visible(false)
 			end
 		end;
 		CurrentSongChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
 		CurrentStepsP1ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
 		CurrentStepsP2ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-		CurrentRateChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
 	};
+	
+	return t
+end
+local function PercentScore(pn)
+	local lastValue = -1
+	local function GetScoreDisplayValue()
+		local SongOrCourse = GAMESTATE:GetCurrentSong();
+		local StepsOrTrail = GetSteps(pn);
+		
+		if SongOrCourse and StepsOrTrail then
+			local profile = PROFILEMAN:GetProfile(pn) or PROFILEMAN:GetMachineProfile();
+			local success, scorelist = pcall(function() 
+				return profile:GetHighScoreList(SongOrCourse, StepsOrTrail) 
+			end)
+			
+			local topscore = nil
+			if success and scorelist then
+				local scores = scorelist:GetHighScores()
+				topscore = scores[1]
+			end
+			
+			if topscore then
+				return topscore:GetPercentDP() * 100.0
+			end
+		end
+		return 0
+	end
 
-	return t;
+	return Def.ActorFrame {
+		InitCommand=function(self)
+			self:SetUpdateFunction(function(frame)
+				local value = GetScoreDisplayValue()
+				if math.abs(value - lastValue) > 0.0001 then
+					lastValue = value
+					local textChild = frame:GetChild("ScoreText")
+					if textChild then
+						local formatStr = "%.2f%%"
+						-- Show 4 decimal points when above 99.7%
+						if value > 99.7 then
+							formatStr = "%.4f%%"
+						end
+						local text = string.format(formatStr, value)
+						if text == "100.0000%" then text = "100%" end
+						textChild:settext(text)
+					end
+				end
+			end)
+		end;
+		LoadFont("_overpass Score")..{
+			Name="ScoreText";
+			InitCommand=function(self) 
+				self:zoom(1):diffuse(Color("Black")):diffusealpha(0.75)
+				if pn == PLAYER_1 then
+					self:horizalign(right)
+				else
+					self:horizalign(left)
+				end
+				self:settext("0.00%")
+			end;
+		};
+	};
 end
 
 local function OverallMSDGrade(pn)
 	if pn == PLAYER_1 then return Def.Actor {} end
 
-	return LoadFont("_overpass Score")..{
-		InitCommand=function(self) 
-			self:zoom(1.5):diffuse(Color("Black")):diffusealpha(0.75):horizalign(right)
-			self:x(24):y(0) -- Relative to parent alignment in decorations
+	local lastValue = -1
+	return Def.ActorFrame {
+		InitCommand=function(self)
+			self:SetUpdateFunction(function(frame)
+				local steps = GetSteps(PLAYER_1)
+				local value = 0
+				if steps then
+					local rate = GAMESTATE:GetSongOptionsObject("ModsLevel_Song"):MusicRate()
+					local msd = steps:GetMSD(rate, 1)
+					value = math.floor(msd)
+				end
+				if value ~= lastValue then
+					lastValue = value
+					local textChild = frame:GetChild("MSDText")
+					if textChild then
+						textChild:settext(tostring(value))
+					end
+				end
+			end)
 		end;
-		BeginCommand=function(self) self:playcommand("Set") end;
-		SetCommand=function(self)
-			local song = GAMESTATE:GetCurrentSong()
-			local steps = GetSteps(PLAYER_1)
-			if song and steps then
-				local rate = GAMESTATE:GetSongOptionsObject("ModsLevel_Song"):MusicRate()
-				local msd = steps:GetMSD(rate, 1)
-				self:settext(tostring(math.floor(msd)))
-			else
+		LoadFont("_overpass Score")..{
+			Name="MSDText";
+			InitCommand=function(self) 
+				self:zoom(2.0):diffuse(Color("Black")):diffusealpha(0.75):horizalign(center)
+				self:y(-10)
 				self:settext("0")
-			end
+			end;
+		};
+	};
+end
+
+local function MSDDecimalP2(pn)
+	if pn == PLAYER_1 then return Def.Actor {} end
+
+	local lastValue = -1
+	return Def.ActorFrame {
+		InitCommand=function(self)
+			self:SetUpdateFunction(function(frame)
+				local steps = GetSteps(PLAYER_1)
+				local decimal = 0
+				if steps then
+					local rate = GAMESTATE:GetSongOptionsObject("ModsLevel_Song"):MusicRate()
+					local msd = steps:GetMSD(rate, 1)
+					_, decimal = math.modf(msd)
+				end
+				if math.abs(decimal - lastValue) > 0.01 then
+					lastValue = decimal
+					local textChild = frame:GetChild("DecimalText")
+					if textChild then
+						textChild:settextf(".%02d", math.floor(decimal * 100))
+					end
+				end
+			end)
 		end;
-		CurrentSongChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-		CurrentStepsP1ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-		CurrentStepsP2ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-		CurrentRateChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
+		LoadFont("_overpass Score")..{
+			Name="DecimalText";
+			InitCommand=function(self) 
+				self:zoom(1):diffuse(Color("Black")):diffusealpha(0.75):horizalign(center)
+				self:y(15)
+				self:settext(".00")
+			end;
+		};
 	};
 end
 
@@ -139,6 +245,47 @@ t[#t+1] = LoadActor(THEME:GetPathG("ScreenSelectMusic", "banner overlay")) .. {
 		end;
 		OffCommand=function(self) self:decelerate(0.15):zoomx(0) end;
 	};
+
+-- Custom Banner with fallback to jacket/background
+if not GAMESTATE:IsCourseMode() then
+	t[#t+1] = Def.Sprite {
+		Name="SongBanner";
+		InitCommand=function(self) 
+			self:draworder(45):x(SCREEN_CENTER_X-228):y(SCREEN_CENTER_Y-165-20)
+		end;
+		OnCommand=function(self)
+			self:zoomy(0):decelerate(0.3):zoomy(1)
+		end;
+		OffCommand=function(self) self:decelerate(0.2):zoomx(0) end;
+		CurrentSongChangedMessageCommand=function(self) self:playcommand("Set") end;
+		SetCommand=function(self)
+			local song = GAMESTATE:GetCurrentSong()
+			if song then
+				if song:HasBanner() then
+					self:LoadBanner(song:GetBannerPath())
+					self:scaletoclipped(468,146)
+					self:visible(true)
+				elseif song:HasJacket() then
+					self:LoadBanner(song:GetJacketPath())
+					self:scaletoclipped(468,146)
+					self:visible(true)
+				elseif song:HasBackground() then
+					self:LoadBanner(song:GetBackgroundPath())
+					self:scaletoclipped(468,146)
+					self:visible(true)
+				else
+					self:Load(THEME:GetPathG("Common fallback", "banner"))
+					self:scaletoclipped(468,146)
+					self:visible(true)
+				end
+			else
+				self:Load(THEME:GetPathG("Common fallback", "banner"))
+				self:scaletoclipped(468,146)
+				self:visible(true)
+			end
+		end;
+	};
+end;
 
 
 -- Genre/Artist data
@@ -444,11 +591,179 @@ t[#t+1] = Def.ActorFrame {
 		};
 	};
 
-t[#t+1] = StandardDecorationFromFileOptional("PaneDisplayTextP1","PaneDisplayTextP1");
-t[#t+1] = StandardDecorationFromFileOptional("PaneDisplayTextP2","PaneDisplayTextP2");	
+-- Custom PaneDisplay with direct polling for P1 note counts and P2 MSD skillsets
+local lastStepsP1Meter = nil
+local lastStepsP1Diff = nil
 
-t[#t+1] = StandardDecorationFromTable("PercentScore"..ToEnumShortString(PLAYER_1), PercentScore(PLAYER_1));
-t[#t+1] = StandardDecorationFromTable("PercentScore"..ToEnumShortString(PLAYER_2), PercentScore(PLAYER_2));
+local function GetChartHash()
+	local steps = GAMESTATE:GetCurrentSteps(PLAYER_1)
+	if not steps then return "nil" end
+	return tostring(steps:GetMeter()) .. "_" .. tostring(steps:GetDifficulty())
+end
+
+local radarCategories = {
+	'TapsAndHolds', 'Jumps', 'Holds', 'Mines', 'Hands', 'Rolls', 'Lifts', 'Fakes'
+}
+
+local radarLabels = {
+	"Taps", "Jumps", "Holds", "Mines", "Hands", "Rolls", "Lifts", "Fakes"
+}
+
+local skillsets = {
+	"Stream", "Jumpstream", "Handstream", "Stamina", 
+	"Jackspeed", "Chordjack", "Technical"
+}
+
+-- MSD indices: 2-8 are skillsets
+local msdIndices = {2, 3, 4, 5, 6, 7, 8}
+
+-- Create P1 Note Count Display
+for i = 1, 8 do
+	local xPos = (i <= 4) and (-128+16+8) or 36
+	local yPos = (i <= 4) and (-14 + (i-1)*24) or (-14 + (i-5)*24)
+	
+	t[#t+1] = Def.ActorFrame {
+		InitCommand=function(self) 
+			self:x(SCREEN_CENTER_X-200+24-32 + xPos):y(SCREEN_CENTER_Y+207+10 + yPos)
+			self.lastValue = -1
+			self:SetUpdateFunction(function(frame)
+				local steps = GetSteps(PLAYER_1)
+				local value = 0
+				if steps then
+					local rv = steps:GetRadarValues(PLAYER_1)
+					local cat = "RadarCategory_" .. radarCategories[i]
+					value = rv:GetValue(cat) or 0
+				end
+				if value ~= frame.lastValue then
+					frame.lastValue = value
+					local textChild = frame:GetChild("ValueText")
+					if textChild then
+						textChild:settextf("%04d", math.floor(value))
+					end
+				end
+			end)
+		end;
+		-- Label
+		LoadFont("Common Italic Condensed")..{
+			InitCommand=function(self) 
+				self:horizalign(left):zoom(0.8):diffuse(color("0.9,0.9,0.9")):shadowlength(1)
+				self:settext(string.upper(THEME:GetString("PaneDisplay", radarLabels[i])))
+			end;
+		};
+		-- Value
+		LoadFont("Common Condensed")..{
+			Name="ValueText";
+			InitCommand=function(self) 
+				self:x(122):horizalign(right):zoom(0.8):shadowlength(1)
+				self:settext("0000")
+			end;
+		};
+	}
+end
+
+-- Create P2 MSD Skillset Display
+for i = 1, 7 do
+	local xPos = (i <= 4) and (-128+16+8) or 36
+	local yPos = (i <= 4) and (-14 + (i-1)*24) or (-14 + (i-5)*24)
+	
+	t[#t+1] = Def.ActorFrame {
+		InitCommand=function(self) 
+			self:x(SCREEN_CENTER_X+200-72-4+32 + xPos):y(SCREEN_CENTER_Y+207+10 + yPos)
+			self.lastValue = -1
+			self:SetUpdateFunction(function(frame)
+				local steps = GetSteps(PLAYER_1)  -- P2 shows P1's selected chart
+				local value = 0
+				if steps then
+					local rate = GAMESTATE:GetSongOptionsObject("ModsLevel_Song"):MusicRate()
+					value = steps:GetMSD(rate, msdIndices[i]) or 0
+				end
+				if math.abs(value - frame.lastValue) > 0.01 then
+					frame.lastValue = value
+					local textChild = frame:GetChild("ValueText")
+					if textChild then
+						textChild:settextf("%05.2f", value)
+					end
+				end
+			end)
+		end;
+		-- Label
+		LoadFont("Common Italic Condensed")..{
+			InitCommand=function(self) 
+				self:horizalign(left):zoom(0.8):diffuse(color("0.9,0.9,0.9")):shadowlength(1)
+				self:settext(string.upper(THEME:GetString("PaneDisplay", "Skillset" .. skillsets[i])))
+			end;
+		};
+		-- Value
+		LoadFont("Common Condensed")..{
+			Name="ValueText";
+			InitCommand=function(self) 
+				self:x(122):horizalign(right):zoom(0.8):shadowlength(1)
+				self:settext("00.00")
+			end;
+		};
+	}
+end	
+
+-- New standalone Best Score function for P1
+local function BestScore(pn)
+	if pn ~= PLAYER_1 then return Def.Actor {} end
+
+	local lastValue = -1
+	return Def.ActorFrame {
+		InitCommand=function(self)
+			self:x(THEME:GetMetric("ScreenSelectMusic", "BestScoreP1X"))
+			self:y(THEME:GetMetric("ScreenSelectMusic", "BestScoreP1Y"))
+			self:SetUpdateFunction(function(frame)
+				local song = GAMESTATE:GetCurrentSong()
+				local steps = GetSteps(PLAYER_1)
+				local value = 0
+				
+				if song and steps then
+					local profile = PROFILEMAN:GetProfile(PLAYER_1)
+					if profile == nil then
+						profile = PROFILEMAN:GetMachineProfile()
+					end
+					if profile ~= nil then
+						local success, scorelist = pcall(function()
+							return profile:GetHighScoreList(song, steps)
+						end)
+						if success and scorelist then
+							local scores = scorelist:GetHighScores()
+							if scores and scores[1] then
+								value = scores[1]:GetPercentDP() * 100
+							end
+						end
+					end
+				end
+				
+				if math.abs(value - lastValue) > 0.0001 then
+					lastValue = value
+					local textChild = frame:GetChild("ScoreText")
+					if textChild then
+						local formatStr = "%.2f%%"
+						if value > 99.7 then
+							formatStr = "%.4f%%"
+						end
+						local text = string.format(formatStr, value)
+						if text == "100.0000%" then text = "100%" end
+						textChild:settext(text)
+					end
+				end
+			end)
+		end;
+		LoadFont("_overpass Score")..{
+			Name="ScoreText";
+			InitCommand=function(self) 
+				self:horizalign(right):zoom(0.35):diffuse(Color("Black")):diffusealpha(0.75)
+				self:settext("0.00%")
+			end;
+		};
+	}
+end
+
+t[#t+1] = BestScore(PLAYER_1)
+t[#t+1] = StandardDecorationFromTable("MSDDecimal"..ToEnumShortString(PLAYER_2), MSDDecimalP2(PLAYER_2));
+t[#t+1] = StandardDecorationFromTable("GradeDisplay"..ToEnumShortString(PLAYER_1), GradeDisplay(PLAYER_1));
 t[#t+1] = StandardDecorationFromTable("OverallMSDGrade"..ToEnumShortString(PLAYER_2), OverallMSDGrade(PLAYER_2));
 
 end;
@@ -459,27 +774,26 @@ if not GAMESTATE:IsCourseMode() then
 	local function CDTitleUpdate(self)
 		local song = GAMESTATE:GetCurrentSong();
 		local cdtitle = self:GetChild("CDTitle");
-		local height = cdtitle:GetHeight();
 		
 		if song then
 			if song:HasCDTitle() then
-				cdtitle:visible(true);
 				cdtitle:Load(song:GetCDTitlePath());
+				cdtitle:scaletoclipped(100,100);
+				cdtitle:visible(true);
 			else
 				cdtitle:visible(false);
 			end;
 		else
 			cdtitle:visible(false);
 		end;
-		
-		self:zoom(scale(height,64,480,1,64/480))
 	end;
 	t[#t+1] = Def.ActorFrame {
-		OnCommand=function(self) self:draworder(46):x(SCREEN_CENTER_X-420):y(SCREEN_CENTER_Y-147):zoom(0):sleep(0.5):decelerate(0.25):zoom(1):SetUpdateFunction(CDTitleUpdate) end;
+		OnCommand=function(self) self:draworder(200):x(SCREEN_CENTER_X-420):y(SCREEN_CENTER_Y-147):zoom(0):sleep(0.5):decelerate(0.25):zoom(1):SetUpdateFunction(CDTitleUpdate) end;
 		OffCommand=function(self) self:decelerate(0.3):zoomy(0) end;
 		Def.Sprite {
 			Name="CDTitle";
-			OnCommand=function(self) self:draworder(46):zoom(0.75):diffusealpha(1):zoom(0):bounceend(0.35):zoom(0.75) end;
+			InitCommand=function(self) self:draworder(200):visible(false) end;
+			OnCommand=function(self) self:diffusealpha(1):zoom(0):bounceend(0.35):zoom(1) end;
 			BackCullCommand=function(self) self:diffuse(color("0.5,0.5,0.5,1")) end;
 			OffCommand=function(self) self:decelerate(0.3):zoomy(0) end;
 		};	

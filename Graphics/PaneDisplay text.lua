@@ -74,6 +74,7 @@ local function GetMSDData( pnPlayer, skillsetIndex )
 end
 
 local function CreatePaneDisplayItem( _pnPlayer, _sLabel, _rcOrIndex )
+	local lastValue = nil
 	return Def.ActorFrame {
 		LoadFont("Common Italic Condensed") .. {
 			Text=string.upper( THEME:GetString("PaneDisplay",_sLabel) );
@@ -84,26 +85,57 @@ local function CreatePaneDisplayItem( _pnPlayer, _sLabel, _rcOrIndex )
 			InitCommand=function(self) self:x(122):horizalign(right) end;
 			OnCommand=function(self) self:zoom(0.8):shadowlength(1) end;
 			-- Use queuecommand to allow GAMESTATE to settle during rapid transitions
-			CurrentSongChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-			CurrentStepsP1ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-			CurrentStepsP2ChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
-			CurrentRateChangedMessageCommand=function(self) self:finishtweening():queuecommand("Set") end;
+			CurrentSongChangedMessageCommand=function(self) self:finishtweening():sleep(0.01):queuecommand("Set") end;
+			CurrentStepsP1ChangedMessageCommand=function(self) self:finishtweening():sleep(0.01):queuecommand("Set") end;
+			CurrentStepsP2ChangedMessageCommand=function(self) self:finishtweening():sleep(0.01):queuecommand("Set") end;
+			CurrentRateChangedMessageCommand=function(self) self:finishtweening():sleep(0.01):queuecommand("Set") end;
+			-- Also update when either player changes steps (for single player mode where P1 controls both displays)
+			PlayerJoinedMessageCommand=function(self) self:finishtweening():sleep(0.01):queuecommand("Set") end;
 			-- Removed Trail/Course message commands
 			SetCommand=function(self)
 				local song = GAMESTATE:GetCurrentSong()
+				local value = 0
 				if not song then
 					if iPN == PLAYER_2 then
-						self:settext("00.00")
+						value = 0
 					else
-						self:settext("0000")
+						value = 0
 					end
 				else
 					if iPN == PLAYER_2 then
-						self:settextf("%05.2f", GetMSDData( _pnPlayer, _rcOrIndex ) )
+						value = GetMSDData( _pnPlayer, _rcOrIndex )
 					else
-						self:settextf("%04i", GetRadarData( _pnPlayer, _rcOrIndex ) )
+						value = GetRadarData( _pnPlayer, _rcOrIndex )
 					end
 				end
+				lastValue = value
+				if iPN == PLAYER_2 then
+					self:settextf("%05.2f", value)
+				else
+					self:settextf("%04i", value)
+				end
+			end;
+			-- Continuous polling as fallback
+			InitCommand=function(self)
+				self:SetUpdateFunction(function()
+					local song = GAMESTATE:GetCurrentSong()
+					local currentValue = 0
+					if song then
+						if iPN == PLAYER_2 then
+							currentValue = GetMSDData( _pnPlayer, _rcOrIndex )
+						else
+							currentValue = GetRadarData( _pnPlayer, _rcOrIndex )
+						end
+					end
+					if currentValue ~= lastValue then
+						lastValue = currentValue
+						if iPN == PLAYER_2 then
+							self:settextf("%05.2f", currentValue)
+						else
+							self:settextf("%04i", currentValue)
+						end
+					end
+				end)
 			end;
 		};
 	};

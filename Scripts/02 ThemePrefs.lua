@@ -80,10 +80,6 @@ if not _G.COMPAT_INITIALIZED then
         end
     end
 
-    if not _G.pause_controller_actor then
-        _G.pause_controller_actor = function() return Def.Actor{} end
-    end
-
     if not _G.thified_curstage_index then
         _G.thified_curstage_index = function(dummy) return "1st" end
     end
