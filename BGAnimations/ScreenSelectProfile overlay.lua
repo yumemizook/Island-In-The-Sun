@@ -116,35 +116,26 @@ function UpdateInternal3(self, Player)
 
 	if GAMESTATE:IsHumanPlayer(Player) then
 		frame:visible(true);
-		if MEMCARDMAN:GetCardState(Player) == 'MemoryCardState_none' then
-			--using profile if any
-			joinframe:visible(false);
-			smallframe:visible(true);
-			bigframe:visible(true);
-			seltext:visible(true);
-			scroller:visible(true);
-			local ind = SCREENMAN:GetTopScreen():GetProfileIndex(Player);
-			if ind > 0 then
-				scroller:SetDestinationItem(ind-1);
-				seltext:settext(PROFILEMAN:GetLocalProfileFromIndex(ind-1):GetDisplayName());
-			else
-				if SCREENMAN:GetTopScreen():SetProfileIndex(Player, 1) then
-					scroller:SetDestinationItem(0);
-					self:queuecommand('UpdateInternal2');
-				else
-					joinframe:visible(true);
-					smallframe:visible(false);
-					bigframe:visible(false);
-					scroller:visible(false);
-					seltext:settext('No profile');
-				end;
-			end;
+		joinframe:visible(false);
+		smallframe:visible(true);
+		bigframe:visible(true);
+		seltext:visible(true);
+		scroller:visible(true);
+		local ind = SCREENMAN:GetTopScreen():GetProfileIndex(Player);
+		if ind > 0 then
+			scroller:SetDestinationItem(ind-1);
+			seltext:settext(PROFILEMAN:GetLocalProfileFromIndex(ind-1):GetDisplayName());
 		else
-			--using card
-			smallframe:visible(false);
-			scroller:visible(false);
-			seltext:settext('CARD');
-			SCREENMAN:GetTopScreen():SetProfileIndex(Player, 0);
+			if SCREENMAN:GetTopScreen():SetProfileIndex(Player, 1) then
+				scroller:SetDestinationItem(0);
+				self:queuecommand('UpdateInternal2');
+			else
+				joinframe:visible(true);
+				smallframe:visible(false);
+				bigframe:visible(false);
+				scroller:visible(false);
+				seltext:settext('No profile');
+			end;
 		end;
 	else
 		joinframe:visible(true);
@@ -239,33 +230,14 @@ local t = Def.ActorFrame {
 
 	UpdateInternal2Command=function(self)
 		UpdateInternal3(self, PLAYER_1);
-		UpdateInternal3(self, PLAYER_2);
 	end;
 
 	children = {
 		Def.ActorFrame {
 			Name = 'P1Frame';
-			InitCommand=function(self) self:x(SCREEN_CENTER_X-160):y(SCREEN_CENTER_Y) end;
-			--OnCommand=function(self) self:zoom(0):bounceend(0.35):zoom(1) end;
+			InitCommand=function(self) self:x(SCREEN_CENTER_X):y(SCREEN_CENTER_Y) end;
 			OffCommand=function(self) self:decelerate(0.3):diffusealpha(0) end;
-			-- PlayerJoinedMessageCommand=function(self,param)
-				-- if param.Player == PLAYER_1 then
-					-- (function(self) self:zoom(1.15):bounceend(0.175):zoom(1.0) end)(self);
-				-- end;
-			-- end;
 			children = LoadPlayerStuff(PLAYER_1);
-		};
-		Def.ActorFrame {
-			Name = 'P2Frame';
-			InitCommand=function(self) self:x(SCREEN_CENTER_X+160):y(SCREEN_CENTER_Y) end;
-			--OnCommand=function(self) self:zoom(0):bounceend(0.35):zoom(1) end;
-			OffCommand=function(self) self:decelerate(0.3):diffusealpha(0) end;
-			-- PlayerJoinedMessageCommand=function(self,param)
-				-- if param.Player == PLAYER_2 then
-					-- (function(self) self:zoom(1.15):bounceend(0.175):zoom(1.0) end)(self);
-				-- end;
-			-- end;
-			children = LoadPlayerStuff(PLAYER_2);
 		};
 		-- sounds
 		LoadActor( THEME:GetPathS("Common","start") )..{
