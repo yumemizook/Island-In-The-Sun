@@ -39,17 +39,49 @@ end
 local function GetEtternaBestScore(song, steps)
 	if not song or not steps then return nil end
 	local topscore = nil
+	local function rate_key_to_number(k)
+		if k == nil then return nil end
+		if type(k) == "number" then return k end
+		if type(k) == "string" then
+			local n = tonumber(k)
+			if n then return n end
+			local m = k:match("([0-9]+%.[0-9]+)") or k:match("([0-9]+)")
+			return tonumber(m)
+		end
+		return nil
+	end
 	
 	-- 1. Try modern ScoreManager (handles all rates and is most efficient)
 	if SCOREMAN then
 		local scores = SCOREMAN:GetScoresByKey(steps:GetChartKey())
 		if scores then
 			local bestWife = -1
-			for rate, scorelist in pairs(scores) do
+			local targetRate = nil
+			if GAMESTATE and GAMESTATE.GetSongOptionsObject then
+				local so = GAMESTATE:GetSongOptionsObject("ModsLevel_Song")
+				if so and so.MusicRate then
+					targetRate = so:MusicRate()
+				end
+			end
+			local bestScorelist = nil
+			if targetRate then
+				local bestDiff = math.huge
+				for rateKey, scorelist in pairs(scores) do
+					local r = rate_key_to_number(rateKey)
+					if r then
+						local d = math.abs(r - targetRate)
+						if d < bestDiff then
+							bestDiff = d
+							bestScorelist = scorelist
+						end
+					end
+				end
+			end
+			local function consider_scorelist(scorelist)
+				if not scorelist then return end
 				local list = scorelist:GetScores()
 				for _, score in ipairs(list) do
 					local wife = score:GetWifeScore()
-					-- Fallback to ConvertDpToWife for scores without explicit WifeScore field
 					if wife == 0 and score.ConvertDpToWife then
 						wife = score:ConvertDpToWife()
 					end
@@ -57,6 +89,12 @@ local function GetEtternaBestScore(song, steps)
 						bestWife = wife
 						topscore = score
 					end
+				end
+			end
+			consider_scorelist(bestScorelist)
+			if not topscore then
+				for _, scorelist in pairs(scores) do
+					consider_scorelist(scorelist)
 				end
 			end
 		end
@@ -113,7 +151,12 @@ local function GradeDisplay(pn)
 				local topscore, _ = GetEtternaBestScore(song, steps)
 				
 				if topscore then
-					local grade = topscore:GetGrade()
+					local grade = nil
+					if topscore.GetWifeGrade then
+						grade = topscore:GetWifeGrade()
+					else
+						grade = topscore:GetGrade()
+					end
 					if grade and grade ~= "Grade_None" then
 						self:settext(GetGradeString(grade))
 						self:diffuse(GetGradeColor(grade))

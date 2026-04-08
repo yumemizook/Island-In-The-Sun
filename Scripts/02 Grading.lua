@@ -10,19 +10,21 @@ function GetGradeString(grade)
         g = "Grade_" .. g
     end
 
+    local useMidGrades = PREFSMAN:GetPreference("UseMidGrades")
+
     local gradeStrings = {
         Grade_Tier01 = "AAAAA",
-        Grade_Tier02 = "AAAA:",
-        Grade_Tier03 = "AAAA.",
+        Grade_Tier02 = useMidGrades and "AAAA:" or "AAAA",
+        Grade_Tier03 = useMidGrades and "AAAA." or "AAAA",
         Grade_Tier04 = "AAAA",
-        Grade_Tier05 = "AAA:",
-        Grade_Tier06 = "AAA.",
+        Grade_Tier05 = useMidGrades and "AAA:" or "AAA",
+        Grade_Tier06 = useMidGrades and "AAA." or "AAA",
         Grade_Tier07 = "AAA",
-        Grade_Tier08 = "AA:",
-        Grade_Tier09 = "AA.",
+        Grade_Tier08 = useMidGrades and "AA:" or "AA",
+        Grade_Tier09 = useMidGrades and "AA." or "AA",
         Grade_Tier10 = "AA",
-        Grade_Tier11 = "A:",
-        Grade_Tier12 = "A.",
+        Grade_Tier11 = useMidGrades and "A:" or "A",
+        Grade_Tier12 = useMidGrades and "A." or "A",
         Grade_Tier13 = "A",
         Grade_Tier14 = "B",
         Grade_Tier15 = "C",
