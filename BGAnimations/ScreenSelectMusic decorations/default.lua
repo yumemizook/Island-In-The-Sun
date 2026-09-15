@@ -375,6 +375,9 @@ t[#t+1] = Def.ActorFrame {
 	SetCommand=function(self)
 		local curSelection = GAMESTATE:GetCurrentSong();
 		local length = (curSelection and curSelection:MusicLengthSeconds()) or 0.0;
+		local songOptions = GAMESTATE:GetSongOptionsObject("ModsLevel_Song");
+		local rate = (songOptions and songOptions:MusicRate()) or 1.0;
+		if rate > 0 then length = length / rate end;
 		if curSelection then
 			if curSelection:IsLong() then self:queuecommand("Long")
 			elseif curSelection:IsMarathon() then self:queuecommand("Marathon")
@@ -388,6 +391,8 @@ t[#t+1] = Def.ActorFrame {
     	CurrentCourseChangedMessageCommand=function(self) self:queuecommand("Set") end;
     	CurrentTrailP1ChangedMessageCommand=function(self) self:queuecommand("Set") end;
     	CurrentTrailP2ChangedMessageCommand=function(self) self:queuecommand("Set") end;
+	    CurrentRateChangedMessageCommand=function(self) self:queuecommand("Set") end;
+	    RateChangedMessageCommand=function(self) self:queuecommand("Set") end;
     };
 };
 

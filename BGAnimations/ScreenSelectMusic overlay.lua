@@ -46,10 +46,17 @@ local function decreaseRate()
     return setRate(newRate)
 end
 
-local function toggleChartPreview()
-    chartPreviewEnabled = not chartPreviewEnabled
-    MESSAGEMAN:Broadcast("ChartPreviewToggled", {Enabled = chartPreviewEnabled})
-    return chartPreviewEnabled
+
+
+local function getMouseWheelDirection(button)
+    if not button then return nil end
+    button = string.lower(tostring(button))
+    if string.find(button, "mousewheel") and string.find(button, "up") then
+        return "up"
+    elseif string.find(button, "mousewheel") and string.find(button, "down") then
+        return "down"
+    end
+    return nil
 end
 
 -- Input handler using CodeMessageCommand (Etterna standard)
@@ -62,15 +69,26 @@ local function codeMessageHandler(self, params)
     elseif params.Name == "PrevRate" then
         local newRate = decreaseRate()
         MESSAGEMAN:Broadcast("RateChanged", {rate = newRate})
-    elseif params.Name == "ChartPreview" then
-        local enabled = toggleChartPreview()
-        MESSAGEMAN:Broadcast("ChartPreviewToggled", {Enabled = enabled})
     end
 end
 
 -- Input handler Actor using CodeMessageCommand
 t[#t+1] = Def.Actor {
-    CodeMessageCommand = codeMessageHandler
+    CodeMessageCommand = codeMessageHandler,
+    InputEventCommand=function(self, params)
+        if not params or not params.DeviceInput then return end
+        local direction = getMouseWheelDirection(params.DeviceInput.button)
+        if direction then
+            local screen = SCREENMAN:GetTopScreen()
+            if screen then
+                if direction == "up" and screen.MenuUp then
+                    screen:MenuUp()
+                elseif direction == "down" and screen.MenuDown then
+                    screen:MenuDown()
+                end
+            end
+        end
+    end
 };
 
 -- Sort order
@@ -169,166 +187,8 @@ t[#t+1] = Def.ActorFrame {
     };
 };
 
--- Chart Preview Toggle Status
-t[#t+1] = Def.ActorFrame {
-    Name="ChartPreviewStatus";
-    InitCommand=function(self)
-        self:x(SCREEN_RIGHT-80):y(SCREEN_CENTER_Y-220)
-        self:visible(false)
-        self:draworder(1000)
-    end;
 
-    OnCommand=function(self)
-        self:diffusealpha(0)
-    end;
-
-    ChartPreviewToggledMessageCommand=function(self, params)
-        if params and params.Enabled then
-            self:visible(true)
-            self:finishtweening()
-            self:diffusealpha(0)
-            self:smooth(0.2)
-            self:diffusealpha(1)
-        else
-            self:finishtweening()
-            self:smooth(0.2)
-            self:diffusealpha(0)
-            self:queuecommand("Hide")
-        end
-    end;
-
-    HideCommand=function(self)
-        self:visible(false)
-    end;
-
-    -- Preview background
-    Def.Quad {
-        InitCommand=function(self)
-            self:zoomto(160, 30):diffuse(color("#000000")):diffusealpha(0.8)
-        end;
-    };
-
-    -- Preview text
-    LoadFont("Common Condensed") .. {
-        InitCommand=function(self)
-            self:zoom(0.9):diffuse(color("#FFD700")):horizalign(center)
-            self:settext("PREVIEW ON")
-        end;
-    };
-};
-
--- Chart Preview Mini Gameplay Display
-t[#t+1] = Def.ActorFrame {
-    Name="ChartPreviewDisplay";
-
-    InitCommand=function(self)
-        self:x(SCREEN_CENTER_X):y(SCREEN_CENTER_Y)
-        self:visible(false)
-        self:draworder(500)
-    end;
-
-    OnCommand=function(self)
-        self:diffusealpha(0)
-    end;
-
-    ChartPreviewToggledMessageCommand=function(self, params)
-        if params and params.Enabled then
-            local song = GAMESTATE:GetCurrentSong()
-            local steps = GAMESTATE:GetCurrentSteps(PLAYER_1)
-            if song and steps then
-                self:visible(true)
-                self:finishtweening()
-                self:diffusealpha(0)
-                self:smooth(0.3)
-                self:diffusealpha(1)
-            else
-                -- Don't show if no song/steps selected
-                self:visible(false)
-            end
-        else
-            self:finishtweening()
-            self:smooth(0.3)
-            self:diffusealpha(0)
-            self:queuecommand("Hide")
-        end
-    end;
-
-    HideCommand=function(self)
-        self:visible(false)
-    end;
-
-    CurrentSongChangedMessageCommand=function(self)
-        -- Update visibility based on current song/steps
-        if chartPreviewEnabled then
-            local song = GAMESTATE:GetCurrentSong()
-            local steps = GAMESTATE:GetCurrentSteps(PLAYER_1)
-            if song and steps then
-                self:visible(true)
-            else
-                self:visible(false)
-            end
-        end
-    end;
-
-    CurrentStepsP1ChangedMessageCommand=function(self) self:playcommand("CurrentSongChangedMessage") end;
-
-    -- Background dimmer
-    Def.Quad {
-        InitCommand=function(self)
-            self:FullScreen():diffuse(color("#000000")):diffusealpha(0.85)
-        end;
-    };
-
-    -- Title text
-    LoadFont("Common Condensed") .. {
-        InitCommand=function(self)
-            self:y(-200):zoom(1.2):diffuse(color("#FFD700")):shadowlength(2)
-            self:settext("CHART PREVIEW")
-        end;
-
-        CurrentSongChangedMessageCommand=function(self)
-            local song = GAMESTATE:GetCurrentSong()
-            if song then
-                self:settext("CHART PREVIEW: " .. song:GetDisplayMainTitle())
-            else
-                self:settext("CHART PREVIEW")
-            end
-        end;
-    };
-
-    -- BPM and Rate info
-    Def.ActorFrame {
-        InitCommand=function(self) self:y(180) end;
-
-        LoadFont("Common Normal") .. {
-            InitCommand=function(self)
-                self:zoom(0.8):diffuse(color("#FFFFFF"))
-                self:settext("Press Space/Select to toggle preview")
-            end;
-        };
-    };
-
-    -- Instructions
-    LoadFont("Common Condensed") .. {
-        InitCommand=function(self)
-            self:y(210):zoom(0.7):diffuse(color("#AAAAAA"))
-            self:settext("Effect Up/Down: Change Rate (0.05x - 3.0x)")
-        end;
-    };
-
-    -- Current rate display in preview
-    LoadFont("_overpass Score") .. {
-        InitCommand=function(self)
-            self:y(240):zoom(0.6):diffuse(color("#00BFFF"))
-            self:settext("Rate: 1.00x")
-        end;
-
-        RateChangedMessageCommand=function(self)
-            local so = GAMESTATE:GetSongOptionsObject("ModsLevel_Preferred")
-            local rate = so and so.MusicRate and so:MusicRate() or 1.0
-            self:settext("Rate: " .. string.format("%.2fx", rate))
-        end;
-    };
-};
+-- Chart preview (loaded here so it renders above all decorations)
+t[#t+1] = LoadActor("ScreenSelectMusic decorations/chartpreview")
 
 return t
